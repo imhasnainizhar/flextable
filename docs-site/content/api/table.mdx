@@ -327,10 +327,10 @@ The sequence `t[1..=len]` as a vector (holes included as nil).
 ### `unpack_range`
 
 ```rust-sig
-pub fn unpack_range(&self, i: i64, j: i64) -> Vec<Value>
+pub fn unpack_range(&self, i: i64, j: i64) -> Result<Vec<Value>>
 ```
 
-`t[i]` through `t[j]`, with nil for missing fields. Empty when `i > j`.
+`t[i]` through `t[j]`, with nil for missing fields. Empty when `i > j`. A range inside `1..=len` is always allowed; any other range may hold at most `max(len, 2^20)` values, and a larger one errors with `PositionOutOfBounds` instead of allocating billions of nils.
 
 ### `move_within`
 
@@ -440,7 +440,7 @@ pub fn next(&self, key: &Value) -> Result<Option<(Key, Value)>>
 
 <Badges items={["O(1)"]} />
 
-The field after `key` in traversal order, or the first field when `key` is nil. `Ok(None)` at the end. `InvalidKey` if `key` is not in the table. Works after the field at `key` has been cleared.
+The field after `key` in traversal order, or the first field when `key` is nil. `Ok(None)` at the end. `InvalidKey` if `key` is not in the table, except that an absent positive integer resumes at the non-sequence fields: clearing the end of the sequence removes those slots, so `next` cannot tell such a key from one that never existed. Works after the field at `key` has been cleared.
 
 ### `for_each`
 

@@ -10,8 +10,10 @@
 //! - Iteration is a linear scan over a dense vector, and a position in that
 //!   vector is a stable cursor, which is what makes `next` O(1).
 //! - Removal leaves a tombstone (value = nil) instead of moving entries, so
-//!   clearing fields during a traversal is safe.
-//!   Tombstones are reclaimed only when a new key is inserted.
+//!   clearing fields during a traversal is safe. A tombstone keeps its key
+//!   alive until it is reclaimed, which happens only when a new key is
+//!   inserted or on `shrink_to_fit`. Re-adding a removed key appends a fresh
+//!   entry rather than reviving the tombstone, so order stays insertion order.
 //! - The index holds 4-byte slots, so probing touches very little memory, and
 //!   every entry caches its hash, so growth never re-hashes a string.
 
@@ -162,20 +164,27 @@ impl HashPart {
     pub fn insert<K: AsKey>(&mut self, key: K, value: Value) -> Result<()> {
         debug_assert!(!value.is_nil());
         match self.lookup(key.key_ref()?) {
-            Ok(i) => {
-                let e = &mut self.entries[i];
-                if e.value.is_nil() {
-                    // Revive a tombstone in place.
-                    self.live += 1;
-                    if matches!(e.key, Key::Integer(_)) {
-                        self.int_keys += 1;
-                    }
-                }
-                e.value.store(value);
-            }
+            Ok(i) if !self.entries[i].value.is_nil() => self.entries[i].value.store(value),
+            Ok(i) => self.readd(i, value),
             Err(hash) => self.push_new(hash, key.into_key()?, value),
         }
         Ok(())
+    }
+
+    /// Re-add the removed key of tombstone `i` as a new field at the end, so
+    /// traversal order stays insertion order whether or not a compaction
+    /// ran since the removal. The key moves over without reallocating.
+    #[cold]
+    #[inline(never)]
+    fn readd(&mut self, i: usize, value: Value) {
+        let hash = self.entries[i].hash;
+        // Unreachable from now on: the index stops pointing at it, and the
+        // next compaction drops it.
+        let key = std::mem::replace(&mut self.entries[i].key, Key::Boolean(false));
+        if let Ok(slot) = self.index.find_entry(hash, |&j| j as usize == i) {
+            slot.remove();
+        }
+        self.push_new(hash, key, value);
     }
 
     #[inline(never)]
@@ -238,6 +247,22 @@ impl HashPart {
         if self.live == 0 && !self.entries.is_empty() {
             self.compact();
         }
+    }
+
+    /// Empty the map, moving every table it holds (as key or value) into
+    /// `out`. Used to drop nested tables without recursion.
+    pub fn drain_tables(&mut self, out: &mut Vec<crate::table::Table>) {
+        self.index.clear();
+        for e in self.entries.drain(..) {
+            if let Key::Table(t) = e.key {
+                out.push(t);
+            }
+            if let Value::Table(t) = e.value {
+                out.push(t);
+            }
+        }
+        self.live = 0;
+        self.int_keys = 0;
     }
 
     pub fn clear(&mut self) {

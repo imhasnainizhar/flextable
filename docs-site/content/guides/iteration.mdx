@@ -102,4 +102,4 @@ while let Some((k, _v)) = t.next(&key)? {
 assert_eq!(seen, 2);
 ```
 
-`next` returns `Error::InvalidKey` if the key you pass was never in the table.
+`next` returns `Error::InvalidKey` if the key you pass was never in the table. The one exception is a positive integer: clearing the end of the sequence removes those slots, so an absent positive integer resumes at the non-sequence fields instead of failing.
