@@ -1657,25 +1657,74 @@ pre.sig::-webkit-scrollbar-thumb {
   padding: clamp(72px, 10vw, 150px) 24px clamp(80px, 10vw, 140px);
 }
 
-/* Giant outlined wordmark behind the headline. */
-.hero-mark {
-  display: block;
-  width: min(1000px, 100%);
+/* Pixel jungle scene behind the headline. */
+.hero-scene {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: -1;
+  width: min(1400px, 90%);
   height: auto;
+  shape-rendering: crispEdges;
+  image-rendering: pixelated;
   overflow: visible;
-  -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 35%, transparent 100%);
 }
 
-.hero-mark text {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 1.6px;
-  vector-effect: non-scaling-stroke;
-  font-family: var(--font-sans);
-  font-size: 240px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
+/* Darkens the jungle behind the headline so the text stays readable. */
+.hero-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(10, 15, 12, 0.94) 0%, rgba(10, 15, 12, 0.82) 32%, rgba(10, 15, 12, 0.35) 55%, transparent 72%);
+}
+
+@media (max-width: 1100px) {
+  .hero-scrim {
+    background: linear-gradient(90deg, rgba(10, 15, 12, 0.92) 0%, rgba(10, 15, 12, 0.7) 60%, rgba(10, 15, 12, 0.45) 100%);
+  }
+}
+
+.s-j0 { fill: #0d1a12; }
+.s-t3 { fill: #3f6b34; }
+.s-tr2 { fill: #4a3622; }
+.s-v { fill: #23402a; }
+.s-g1 { fill: #16241a; }
+.s-g2 { fill: #2c4426; }
+.s-g3 { fill: #3b5a2e; }
+.s-tr { fill: #3a2a1a; }
+.s-t1 { fill: #1f3a22; }
+.s-t2 { fill: #2b4d2b; }
+.s-m1 { fill: #39483a; }
+.s-m2 { fill: #18231d; }
+.s-m3 { fill: #5a6b55; }
+.s-dk { fill: #0b100d; }
+.s-a { fill: #ed783c; }
+.s-b { fill: #ffc566; }
+.s-w { fill: #fff0c8; }
+.s-r1 { fill: #7d8a76; }
+.s-r2 { fill: #b4bca5; }
+.s-c { fill: #2b382c; }
+.s-c0 { fill: #2b382c; }
+.s-c1 { fill: #ffc566; animation: cell 2.4s steps(1) infinite; }
+.s-c2 { fill: #ed783c; animation: cell 3.1s steps(1) infinite 0.6s; }
+.s-c3 { fill: #a8bd8a; animation: cell 2.8s steps(1) infinite 1.2s; }
+.flame { animation: flicker 0.6s steps(2) infinite; transform-origin: 48px 58px; }
+.ff { fill: #ffc566; animation: blink 3s steps(1) infinite; }
+.ff1 { animation-delay: 1s; fill: #ffdb9a; }
+.ff2 { animation-delay: 2s; }
+.lamp { animation: cell 3.6s steps(2) infinite; }
+.eye { animation: wink 5s steps(1) infinite; }
+
+@keyframes wink { 0%, 92%, 100% { opacity: 1; } 94%, 98% { opacity: 0; } }
+
+@keyframes cell { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+@keyframes flicker { 0% { transform: scaleY(1); } 50% { transform: scaleY(1.08); } }
+@keyframes blink { 0%, 100% { opacity: 0; } 40%, 70% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .flame, .ff, .lamp, .eye, .s-c1, .s-c2, .s-c3 { animation: none !important; }
+  .ff { opacity: 1; }
 }
 
 .hero-title {
