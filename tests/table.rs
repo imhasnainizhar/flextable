@@ -196,10 +196,10 @@ fn pack_and_unpack() {
     assert_eq!(t.len(), 3);
     assert_eq!(t.unpack(), [Value::from(1), Value::Nil, Value::from(3)]);
     assert_eq!(
-        t.unpack_range(2, 5),
+        t.unpack_range(2, 5).unwrap(),
         [Value::Nil, Value::from(3), Value::Nil, Value::Nil]
     );
-    assert!(t.unpack_range(3, 2).is_empty());
+    assert!(t.unpack_range(3, 2).unwrap().is_empty());
 }
 
 #[test]
@@ -655,4 +655,67 @@ fn random_insert_remove_match_a_vec() {
     t.sort().unwrap();
     model.sort_unstable();
     assert_eq!(ints(&t), model);
+}
+
+#[test]
+fn unpack_range_rejects_huge_ranges_instead_of_allocating() {
+    let t = table![1, 2];
+    assert_eq!(
+        t.unpack_range(1, i64::MAX),
+        Err(Error::PositionOutOfBounds {
+            position: i64::MAX,
+            len: 2
+        })
+    );
+    assert!(t.unpack_range(i64::MIN, i64::MAX).is_err());
+    assert_eq!(t.unpack_range(0, 3).unwrap().len(), 4);
+}
+
+#[test]
+fn readded_key_moves_to_the_end_of_traversal() {
+    let t = Table::new();
+    t.set("a", 1).unwrap();
+    t.set("b", 2).unwrap();
+    t.set("a", Value::Nil).unwrap();
+    t.set("a", 3).unwrap();
+    let keys: Vec<String> = t.keys().map(|k| k.to_string()).collect();
+    assert_eq!(keys, ["b", "a"]);
+    assert_eq!(t.get("a"), Value::from(3));
+    assert_eq!(t.field_count(), 2);
+}
+
+#[test]
+fn readded_integer_key_is_still_found_and_counted() {
+    let t = Table::new();
+    t.set(10, "x").unwrap();
+    t.set("s", 1).unwrap();
+    t.set(10, Value::Nil).unwrap();
+    t.set(10, "y").unwrap();
+    assert_eq!(t.get(10), Value::from("y"));
+    assert!(t.contains_key(10));
+    t.set(10, Value::Nil).unwrap();
+    assert!(!t.contains_key(10));
+    assert_eq!(t.field_count(), 1);
+}
+
+#[test]
+fn dropping_a_deeply_nested_chain_does_not_overflow_the_stack() {
+    let mut head = Table::new();
+    for _ in 0..1_000_000 {
+        let outer = Table::new();
+        outer.set("next", head).unwrap();
+        head = outer;
+    }
+    drop(head);
+}
+
+#[test]
+fn dropping_keeps_tables_that_are_still_shared() {
+    let shared = table![1, 2, 3];
+    {
+        let parent = Table::new();
+        parent.push(&shared).unwrap();
+        parent.set(&shared, true).unwrap();
+    }
+    assert_eq!(shared.len(), 3);
 }

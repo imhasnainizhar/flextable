@@ -30,7 +30,7 @@ let t = table!["a", "b", "c"];
 
 assert_eq!(t.get(2), Value::from("b"));
 assert_eq!(t.get(4), Value::Nil);                       // past the end
-assert_eq!(t.unpack_range(2, 4), vec![Value::from("b"), Value::from("c"), Value::Nil]);
+assert_eq!(t.unpack_range(2, 4)?, vec![Value::from("b"), Value::from("c"), Value::Nil]);
 
 for (i, v) in t.ipairs() {
     println!("{i}: {v}");                               // 1: a, 2: b, 3: c

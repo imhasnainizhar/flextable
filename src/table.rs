@@ -45,6 +45,11 @@ use std::rc::Rc;
 /// Tables are reference counted. A table that (directly or indirectly)
 /// contains itself is never freed unless the cycle is broken, for example
 /// with [`clear`](Self::clear).
+///
+/// Removing a non-sequence field keeps its *key* alive until the table
+/// next gains a new key or [`shrink_to_fit`](Self::shrink_to_fit) runs.
+/// This keeps clearing fields during a traversal safe. So to break a cycle
+/// that runs through a table *key*, also call `shrink_to_fit`.
 #[derive(Clone, Default)]
 pub struct Table {
     pub(crate) inner: Rc<RefCell<TableInner>>,
@@ -58,7 +63,34 @@ pub(crate) struct TableInner {
     pub map: HashPart,
 }
 
+/// Dropping iteratively: a chain of nested tables would otherwise drop
+/// recursively, one stack frame per level, and overflow the stack.
+impl Drop for TableInner {
+    fn drop(&mut self) {
+        let mut pending = Vec::new();
+        self.drain_tables(&mut pending);
+        while let Some(t) = pending.pop() {
+            // Only the last handle owns the contents; a shared table just
+            // loses one reference here.
+            if let Ok(cell) = Rc::try_unwrap(t.inner) {
+                cell.into_inner().drain_tables(&mut pending);
+            }
+        }
+    }
+}
+
 impl TableInner {
+    /// Move every table this one holds into `out`, emptying it.
+    fn drain_tables(&mut self, out: &mut Vec<Table>) {
+        if self.array.iter().any(|v| matches!(v, Value::Table(_))) {
+            out.extend(self.array.drain(..).filter_map(|v| match v {
+                Value::Table(t) => Some(t),
+                _ => None,
+            }));
+        }
+        self.map.drain_tables(out);
+    }
+
     /// Borrow the live value under `key`, if any.
     #[inline(always)]
     pub fn get_ref(&self, key: KeyRef<'_>) -> Option<&Value> {
@@ -256,6 +288,10 @@ impl TableInner {
 }
 
 type Memo = HashMap<*const (), Table>;
+
+/// Most values [`Table::unpack_range`] returns for a range that reaches
+/// outside the sequence part.
+const MAX_UNPACK_RANGE: usize = 1 << 20;
 
 impl Table {
     /// An empty table. Does not allocate until the first insertion.
@@ -662,21 +698,30 @@ impl Table {
 
     /// `t[i], ..., t[j]` as a vector, with `nil` for
     /// missing fields.
-    pub fn unpack_range(&self, i: i64, j: i64) -> Vec<Value> {
+    ///
+    /// A range inside `1..=len` is always allowed. Any other range may hold
+    /// at most `max(len, 2^20)` values (Lua's `table.unpack` has a similar
+    /// limit); a larger one is [`Error::PositionOutOfBounds`] for `j`
+    /// instead of an allocation of up to `2^64` nils.
+    pub fn unpack_range(&self, i: i64, j: i64) -> Result<Vec<Value>> {
         let inner = self.inner.borrow();
         if i > j {
-            return Vec::new();
+            return Ok(Vec::new());
         }
-        let len = inner.array.len() as i64;
-        if i >= 1 && j <= len {
-            return inner.array[(i - 1) as usize..j as usize].to_vec();
+        let len = inner.array.len();
+        if i >= 1 && j <= len as i64 {
+            return Ok(inner.array[(i - 1) as usize..j as usize].to_vec());
         }
-        let mut out = Vec::new();
+        let count = j.abs_diff(i).saturating_add(1);
+        if count > len.max(MAX_UNPACK_RANGE) as u64 {
+            return Err(Error::PositionOutOfBounds { position: j, len });
+        }
+        let mut out = Vec::with_capacity(count as usize);
         let mut k = i;
         loop {
             out.push(inner.get_int(k));
             if k == j {
-                return out;
+                return Ok(out);
             }
             k += 1;
         }
@@ -906,7 +951,10 @@ impl Table {
     /// first field when `key` is `nil`. `Ok(None)` marks the end.
     ///
     /// O(1) per call. Errors with [`Error::InvalidKey`] if `key` is not a
-    /// key of the table.
+    /// key of the table, with one exception: a positive integer key that is
+    /// absent resumes at the non-sequence fields. Clearing the last
+    /// elements of the sequence removes their slots, so the cursor cannot
+    /// tell such a key from one that was never there.
     pub fn next(&self, key: &Value) -> Result<Option<(Key, Value)>> {
         let inner = self.inner.borrow();
         let mut cur = match key {

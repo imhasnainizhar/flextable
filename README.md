@@ -74,7 +74,7 @@ Not implemented: metatables, weak tables, and function values.
 
 **Array part.** Keys `1..=n` live in a `Vec`. Two invariants are maintained on every write: the last array slot is never `nil`, and the hash part never holds the key `n + 1`. So `len()` is O(1) with no binary search, `push` is a plain vector push, and keys set out of order (for example filling `t[n]` down to `t[1]`) migrate into the array as soon as they become contiguous.
 
-**Hash part.** Entries sit in a dense vector in insertion order; a SwissTable (`hashbrown::HashTable`) of 4-byte indices points into it. Iteration is a linear scan, `next` is O(1), each entry caches its hash so growth never re-hashes a string, and removal leaves a tombstone that is reclaimed on a later insert. That is what makes it safe to clear fields while traversing.
+**Hash part.** Entries sit in a dense vector in insertion order; a SwissTable (`hashbrown::HashTable`) of 4-byte indices points into it. Iteration is a linear scan, `next` is O(1), each entry caches its hash so growth never re-hashes a string, and removal leaves a tombstone (holding on to its key) that is reclaimed when a new key is inserted or on `shrink_to_fit`. Re-adding a removed key puts it at the end, so iteration order is always insertion order. That is what makes it safe to clear fields while traversing.
 
 **Sorting.** `sort` checks the element types once, then sorts all-integer sequences as raw `i64`s, all-float sequences as raw `f64`s, and strings as (first 8 bytes, value) pairs so most comparisons never follow the string pointer.
 

@@ -17,7 +17,7 @@ pub enum Error {
 | Variant | Meaning | `Display` |
 | --- | --- | --- |
 | `NilKey` | nil was used as a key | `nil cannot be used as a table key` |
-| `InvalidKey` | a NaN key, or a key passed to `next` that is not in the table | `value cannot be used as a table key` |
+| `InvalidKey` | a NaN key, or a key passed to `next` that is not in the table (absent positive integers excepted) | `value cannot be used as a table key` |
 | `TypeMismatch` | an operation needed another type (`concat` on a non-string, non-number element) | `type mismatch: expected …, found …` |
 | `Incomparable` | two values have no order (`sort`, `try_cmp`) | `attempt to compare … with …` |
 | `PositionOutOfBounds` | a sequence position outside the allowed range; `position` is the 1-based position given, `len` the sequence length at the time | `position … out of bounds (length …)` |
