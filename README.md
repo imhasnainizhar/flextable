@@ -1,3 +1,6 @@
+<img width="1919" height="679" alt="Screenshot_2026-12-21_18-42-32" src="https://github.com/user-attachments/assets/de2841c1-e0ff-4b9d-a709-614fe3f7ec42" />
+
+
 # flextable
 
 **One fast, dynamic table for Rust**: a single data structure for arrays, dictionaries, records and sets.
